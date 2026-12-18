@@ -9,4 +9,4 @@ pydantic[email]>=2.11,<3
 pydantic-settings>=2.10,<3
 python-dotenv>=1,<2
 PyJWT>=2.10,<3
-bcrypt>=4.2,<5
+bcrypt>=5.1.0,<6
