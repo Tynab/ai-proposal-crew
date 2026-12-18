@@ -1,0 +1,55 @@
+name: ai-proposal-crew
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-proposal}
+      POSTGRES_PASSWORD: ${DB_PASS:?Đặt DB_PASS trong file .env}
+      POSTGRES_DB: ${DATABASE:-proposalops}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./ai-proposal-crew-be
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      DATABASE_DRIVER: postgresql+asyncpg
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-proposal}
+      DB_PASS: ${DB_PASS}
+      DATABASE: ${DATABASE:-proposalops}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
+      JWT_SECRET: ${JWT_SECRET:?Đặt JWT_SECRET trong file .env}
+      REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-true}
+      MAX_CONCURRENT_JOBS: ${MAX_CONCURRENT_JOBS:-2}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000}
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+
+  frontend:
+    build:
+      context: ./ai-proposal-crew-fe
+      args:
+        BACKEND_INTERNAL_URL: http://backend:8000
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+
+volumes:
+  db-data:
