@@ -1,7 +1,11 @@
 .env
 .env.*
+!.env.example
 node_modules
 .next
+coverage
+tests
+vitest.config.mts
 npm-debug.log*
 .eslintcache
 .DS_Store

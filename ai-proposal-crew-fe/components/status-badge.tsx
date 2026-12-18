@@ -1,14 +1,23 @@
-import { CheckCircle2, CircleAlert, Clock3, LoaderCircle } from "lucide-react";
+import { CheckCircle2, CircleAlert, CircleDashed, Clock3, LoaderCircle } from "lucide-react";
 import { ProposalStatus } from "@/lib/types";
 
 const labels: Record<ProposalStatus, string> = {
+  draft: "Bản nháp",
   queued: "Đang chờ",
   running: "Đang xử lý",
   completed: "Hoàn tất",
   failed: "Có lỗi",
 };
 
+const icons = {
+  draft: CircleDashed,
+  queued: Clock3,
+  running: LoaderCircle,
+  completed: CheckCircle2,
+  failed: CircleAlert,
+} satisfies Record<ProposalStatus, unknown>;
+
 export function StatusBadge({ status }: { status: ProposalStatus }) {
-  const Icon = status === "completed" ? CheckCircle2 : status === "failed" ? CircleAlert : status === "running" ? LoaderCircle : Clock3;
-  return <span className={`status-badge ${status}`}><Icon size={13} className={status === "running" ? "spin" : ""}/>{labels[status]}</span>;
+  const Icon = icons[status] ?? Clock3;
+  return <span className={`status-badge ${status}`}><Icon size={13} aria-hidden className={status === "running" ? "spin" : ""}/>{labels[status] ?? status}</span>;
 }

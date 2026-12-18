@@ -1,4 +1,4 @@
-export type ProposalStatus = "queued" | "running" | "completed" | "failed";
+export type ProposalStatus = "draft" | "queued" | "running" | "completed" | "failed";
 
 export interface User {
   id: string;

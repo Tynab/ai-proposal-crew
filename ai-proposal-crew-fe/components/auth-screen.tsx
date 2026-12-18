@@ -8,7 +8,7 @@ import { User } from "@/lib/types";
 
 type Mode = "login" | "register";
 
-export function AuthScreen({ onAuthenticated }: { onAuthenticated: (user: User) => void }) {
+export function AuthScreen({ onAuthenticated, notice = "" }: { onAuthenticated: (user: User) => void; notice?: string }) {
   const [mode, setMode] = useState<Mode>("login");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -53,6 +53,7 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: (user: User) 
         <div className="auth-icon"><LockKeyhole size={24}/></div>
         <h2>{mode === "login" ? "Chào mừng trở lại" : "Tạo tài khoản mới"}</h2>
         <p className="auth-intro">{mode === "login" ? "Đăng nhập để tiếp tục quản lý proposal của bạn." : "Bắt đầu xây dựng proposal cùng AI Crew."}</p>
+        {notice && <p className="auth-notice" role="status">{notice}</p>}
         <div className="auth-tabs">
           <button type="button" className={mode === "login" ? "active" : ""} onClick={() => switchMode("login")}>Đăng nhập</button>
           <button type="button" className={mode === "register" ? "active" : ""} onClick={() => switchMode("register")}>Đăng ký</button>
@@ -62,8 +63,8 @@ export function AuthScreen({ onAuthenticated }: { onAuthenticated: (user: User) 
           <label><span>Email</span><input type="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@company.com" autoComplete="email" required/></label>
           <label><span>Mật khẩu</span><input type="password" value={password} onChange={event => setPassword(event.target.value)} placeholder="Tối thiểu 8 ký tự" minLength={mode === "register" ? 8 : 1} maxLength={72} autoComplete={mode === "login" ? "current-password" : "new-password"} required/></label>
         </div>
-        {error && <p className="auth-error">{error}</p>}
-        <button className="auth-submit" disabled={loading}>{loading ? <LoaderCircle className="spin" size={20}/> : null}{mode === "login" ? "Đăng nhập" : "Tạo tài khoản"}<ArrowRight size={19}/></button>
+        {error && <p className="auth-error" role="alert">{error}</p>}
+        <button type="submit" className="auth-submit" disabled={loading}>{loading ? <LoaderCircle className="spin" size={20} aria-hidden/> : null}{mode === "login" ? "Đăng nhập" : "Tạo tài khoản"}<ArrowRight size={19}/></button>
       </form>
     </section>
   </main>;
