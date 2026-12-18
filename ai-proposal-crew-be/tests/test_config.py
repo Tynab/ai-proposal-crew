@@ -1,3 +1,5 @@
+import secrets
+
 import pytest
 from pydantic import ValidationError
 
@@ -37,14 +39,24 @@ def test_cors_origins_split_and_trimmed() -> None:
     assert settings.cors_origins == ["http://a.test", "http://b.test"]
 
 
-@pytest.mark.parametrize("secret", [DEFAULT_JWT_SECRET, "too-short"])
+@pytest.mark.parametrize(
+    "secret",
+    [
+        DEFAULT_JWT_SECRET,
+        "too-short",
+        "x" * 40,
+        "replace-with-a-long-random-secret-at-least-32-chars",
+        "replace-with-a-long-random-secret",
+        "abababababababababababababababababab",
+    ],
+)
 def test_production_rejects_weak_jwt_secret(secret: str) -> None:
     with pytest.raises(ValidationError):
         Settings(_env_file=None, environment="production", jwt_secret=secret)
 
 
 def test_production_accepts_strong_jwt_secret() -> None:
-    settings = Settings(_env_file=None, environment="Production", jwt_secret="x" * 40)
+    settings = Settings(_env_file=None, environment="Production", jwt_secret=secrets.token_urlsafe(48))
     assert settings.is_production
 
 

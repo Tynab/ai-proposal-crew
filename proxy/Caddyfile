@@ -1,0 +1,19 @@
+# The only service published to the host. Everything goes through here:
+#   browser -> Caddy :3000 -> Next.js (frontend:3000) -> FastAPI (backend:8000)
+#
+# No trusted_proxies is configured, so Caddy ignores any X-Forwarded-For sent by the client and
+# sets it to the real client address. The backend takes the client IP for its rate limits from
+# that header, so it cannot be spoofed. If you put another proxy or a load balancer in front,
+# add it under `servers { trusted_proxies static <its address> }`.
+{
+	admin off
+	auto_https off
+}
+
+:3000 {
+	request_body {
+		max_size 1MB
+	}
+	header -Server
+	reverse_proxy frontend:3000
+}

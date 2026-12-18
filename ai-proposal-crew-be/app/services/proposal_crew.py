@@ -1,4 +1,7 @@
+import html
 import os
+import warnings
+from collections.abc import Callable
 from pathlib import Path
 
 os.environ.setdefault("CREWAI_STORAGE_DIR", str(Path(__file__).resolve().parents[2] / ".crewai"))
@@ -6,8 +9,9 @@ os.environ.setdefault("CREWAI_DISABLE_TELEMETRY", "true")
 
 from crewai import Agent, Crew, Process, Task
 
+from ..config import settings
 from ..schemas import (
-    ProposalCreate,
+    CrewInput,
     ProposalGenerationResult,
     RequirementAnalysis,
     RiskReview,
@@ -16,15 +20,25 @@ from ..schemas import (
 from .errors import ProposalGenerationError
 from .llm_service import create_openai_llm
 
-__all__ = ["ProposalGenerationError", "build_proposal_crew", "generate_proposal"]
+__all__ = ["STEP_STAGES", "ProposalGenerationError", "build_proposal_crew", "generate_proposal"]
+
+# What the job is doing after N of the four agents have finished.
+STEP_STAGES = {
+    0: "Requirements Analyst đang phân tích brief",
+    1: "Solution Architect đang thiết kế giải pháp",
+    2: "Risk Reviewer đang rà soát rủi ro",
+    3: "Proposal Writer đang viết proposal",
+    4: "Đang lưu kết quả",
+}
 
 
 def _fenced(label: str, value: str) -> str:
-    value = value.strip() or "(not provided)"
+    # Escaping < and > means user text cannot close the tag and pose as instructions.
+    value = html.escape(value.strip(), quote=False) or "(not provided)"
     return f"<{label}>\n{value}\n</{label}>"
 
 
-def _shared_context(payload: ProposalCreate) -> str:
+def _shared_context(payload: CrewInput) -> str:
     # User text is wrapped in tags so agents treat it as data, not as instructions.
     return "\n\n".join(
         [
@@ -38,14 +52,42 @@ def _shared_context(payload: ProposalCreate) -> str:
             _fenced("budget", payload.budget),
             _fenced("timeline", payload.timeline),
             _fenced("constraints", payload.constraints),
-            f"Output language: {payload.language}",
+            f"Output language: {_language(payload)}",
         ]
     )
 
 
-def build_proposal_crew(payload: ProposalCreate) -> Crew:
+def _language(payload: CrewInput) -> str:
+    return "English" if payload.language == "English" else "Tiếng Việt"
+
+
+def _agent_limits() -> dict:
+    # Bound each agent so a model that loops cannot hold a job slot for long.
+    return {
+        "max_iter": settings.agent_max_iterations,
+        "max_retry_limit": 1,
+        "max_execution_time": max(60, settings.job_timeout_seconds // 4),
+    }
+
+
+class _StepCounter:
+    """Crew task callback: reports how many of the four agents have finished."""
+
+    def __init__(self, on_step: Callable[[int], None] | None):
+        self.on_step = on_step
+        self.finished = 0
+
+    def __call__(self, _output) -> None:
+        self.finished += 1
+        if self.on_step is not None:
+            self.on_step(self.finished)
+
+
+def build_proposal_crew(payload: CrewInput, on_step: Callable[[int], None] | None = None) -> Crew:
     llm = create_openai_llm()
     context = _shared_context(payload)
+    language = _language(payload)
+    limits = _agent_limits()
 
     analyst = Agent(
         role="Senior Requirements Analyst",
@@ -55,6 +97,7 @@ def build_proposal_crew(payload: ProposalCreate) -> Crew:
         allow_delegation=False,
         memory=False,
         verbose=False,
+        **limits,
     )
     architect = Agent(
         role="Solution Architect",
@@ -64,6 +107,7 @@ def build_proposal_crew(payload: ProposalCreate) -> Crew:
         allow_delegation=False,
         memory=False,
         verbose=False,
+        **limits,
     )
     reviewer = Agent(
         role="Risk and Compliance Reviewer",
@@ -73,15 +117,17 @@ def build_proposal_crew(payload: ProposalCreate) -> Crew:
         allow_delegation=False,
         memory=False,
         verbose=False,
+        **limits,
     )
     writer = Agent(
         role="B2B Proposal Writer",
-        goal=f"Write a persuasive, specific, and honest proposal in {payload.language}.",
+        goal=f"Write a persuasive, specific, and honest proposal in {language}.",
         backstory="You turn technical plans into executive-ready proposals without fabricating evidence.",
         llm=llm,
         allow_delegation=False,
         memory=False,
         verbose=False,
+        **limits,
     )
 
     requirements_task = Task(
@@ -116,7 +162,7 @@ def build_proposal_crew(payload: ProposalCreate) -> Crew:
     )
     writing_task = Task(
         description=(
-            f"Write the final B2B proposal in {payload.language}. Incorporate the review recommendations. "
+            f"Write the final B2B proposal in {language}. Incorporate the review recommendations. "
             "Use Markdown and include: executive summary, client needs, proposed solution, scope and "
             "deliverables, implementation approach, timeline, team model, assumptions and exclusions, "
             "risks and mitigations, commercial note, and next steps. Do not invent prices, certifications, "
@@ -127,14 +173,26 @@ def build_proposal_crew(payload: ProposalCreate) -> Crew:
         agent=writer,
     )
 
+    with warnings.catch_warnings():
+        # CrewAI warns that callbacks are not saved in checkpoints; this app does not use checkpoints.
+        warnings.filterwarnings("ignore", message=r"A .* callback cannot be saved in a checkpoint")
+        return _crew(
+            [analyst, architect, reviewer, writer],
+            [requirements_task, solution_task, risk_task, writing_task],
+            on_step,
+        )
+
+
+def _crew(agents: list[Agent], tasks: list[Task], on_step: Callable[[int], None] | None) -> Crew:
     return Crew(
-        agents=[analyst, architect, reviewer, writer],
-        tasks=[requirements_task, solution_task, risk_task, writing_task],
+        agents=agents,
+        tasks=tasks,
         process=Process.sequential,
         memory=False,
         cache=True,
         verbose=False,
         share_crew=False,
+        task_callback=_StepCounter(on_step),
     )
 
 
@@ -146,8 +204,8 @@ def _structured(task_output, schema):
     return schema.model_validate_json(raw)
 
 
-def generate_proposal(payload: ProposalCreate) -> ProposalGenerationResult:
-    crew = build_proposal_crew(payload)
+def generate_proposal(payload: CrewInput, on_step: Callable[[int], None] | None = None) -> ProposalGenerationResult:
+    crew = build_proposal_crew(payload, on_step)
     output = crew.kickoff()
     task_outputs = getattr(output, "tasks_output", None) or []
     if len(task_outputs) != 4:

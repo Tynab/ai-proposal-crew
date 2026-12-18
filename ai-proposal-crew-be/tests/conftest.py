@@ -14,19 +14,27 @@ os.environ["JWT_SECRET"] = "test-secret-that-is-long-enough-for-hs256-signing"
 
 import pytest  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
+from sqlalchemy import text  # noqa: E402
 
-from app.api.routes.auth import login_limiter  # noqa: E402
+from app.api.routes.auth import login_email_limiter, login_limiter, register_limiter  # noqa: E402
 from app.database import Base, engine, init_database  # noqa: E402
 from app.main import app  # noqa: E402
 
 
-@pytest.fixture(autouse=True)
-async def database():
-    await init_database()
-    login_limiter.reset()
-    yield
+async def reset_database() -> None:
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.drop_all)
+        await connection.execute(text("DROP TABLE IF EXISTS alembic_version"))
+
+
+@pytest.fixture(autouse=True)
+async def database():
+    await reset_database()
+    await init_database()
+    for limiter in (login_limiter, login_email_limiter, register_limiter):
+        limiter.reset()
+    yield
+    await reset_database()
     await engine.dispose()
 
 

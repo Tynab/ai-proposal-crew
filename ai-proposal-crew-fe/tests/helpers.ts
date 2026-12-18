@@ -31,6 +31,7 @@ export function proposal(overrides: Partial<Proposal> = {}): Proposal {
     language: "Tiếng Việt",
     status: "completed",
     current_stage: "Proposal đã sẵn sàng",
+    current_step: 4,
     requirements_analysis: { executive_need: "CRM" },
     solution_plan: null,
     risk_review: null,

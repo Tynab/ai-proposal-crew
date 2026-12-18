@@ -1,2 +1,5 @@
 .env
 .DS_Store
+
+# Local compose overrides (e.g. publishing the backend port while debugging)
+docker-compose.override.yml

@@ -3,6 +3,8 @@
 # upgrade cannot turn the whole batch (and main) red.
 version: 2
 updates:
+  # requirements.in holds the ranges; requirements*.txt are the hashed lock files compiled from them
+  # (see README). If an update PR changes only one of them, regenerate the lock with uv.
   - package-ecosystem: pip
     directory: /ai-proposal-crew-be
     schedule:
@@ -38,10 +40,20 @@ updates:
       docker-minor-patch:
         update-types: [minor, patch]
 
+  # Images are pinned by digest; Dependabot refreshes the digest along with the tag.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      compose-minor-patch:
+        update-types: [minor, patch]
+
+  # Actions are pinned to commit SHAs (the version is in the trailing comment).
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
     groups:
-      actions:
-        patterns: ["*"]
+      actions-minor-patch:
+        update-types: [minor, patch]

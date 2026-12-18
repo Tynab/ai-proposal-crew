@@ -33,6 +33,8 @@ export interface ProposalSummary {
   company_name: string;
   status: ProposalStatus;
   current_stage: string;
+  /** Agents finished so far, 0-4. */
+  current_step: number;
   created_at: string;
   updated_at: string;
 }
@@ -43,4 +45,13 @@ export interface Proposal extends ProposalSummary, Omit<ProposalInput, "auto_run
   risk_review: Record<string, unknown> | null;
   final_markdown: string | null;
   error_message: string | null;
+}
+
+export interface ProposalStats {
+  total: number;
+  draft: number;
+  queued: number;
+  running: number;
+  completed: number;
+  failed: number;
 }

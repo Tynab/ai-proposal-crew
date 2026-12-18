@@ -1,8 +1,9 @@
 import { getAccessToken } from "./auth";
-import { AuthResponse, Proposal, ProposalInput, ProposalSummary, User } from "./types";
+import { AuthResponse, Proposal, ProposalInput, ProposalStats, ProposalSummary, User } from "./types";
 
 const API_BASE = "/api/backend/v1";
 const REQUEST_TIMEOUT_MS = 20_000;
+export const PAGE_SIZE = 20;
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number) {
@@ -59,6 +60,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     if (response.status === 401 && token) unauthorizedHandler?.();
     throw new ApiError(errorMessage(body, response.status), response.status);
   }
+  if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
 
@@ -73,10 +75,13 @@ export const authApi = {
   login: (payload: { email: string; password: string }) =>
     request<AuthResponse>("/auth/login", { method: "POST", body: JSON.stringify(payload) }),
   me: () => request<User>("/auth/me"),
+  /** Ends every session of this account on the server. */
+  logout: () => request<void>("/auth/logout", { method: "POST" }),
 };
 
 export const proposalApi = {
-  list: () => request<ProposalSummary[]>("/proposals"),
+  list: (offset = 0, limit = PAGE_SIZE) => request<ProposalSummary[]>(`/proposals?limit=${limit}&offset=${offset}`),
+  stats: () => request<ProposalStats>("/proposals/stats"),
   get: (id: string) => request<Proposal>(`/proposals/${encodeURIComponent(id)}`),
   create: (payload: ProposalInput) =>
     request<Proposal>("/proposals", { method: "POST", body: JSON.stringify(payload) }),

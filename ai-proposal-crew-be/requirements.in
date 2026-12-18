@@ -1,0 +1,15 @@
+fastapi>=0.116,<1
+uvicorn[standard]>=0.35,<1
+crewai>=1.15,<2
+# crewai 1.15.53 imports jinja2 but no longer declares it (it came in through instructor before).
+jinja2>=3.1,<4
+openai>=2,<3
+sqlalchemy[asyncio]>=2.0,<3
+asyncpg>=0.30,<1
+aiosqlite>=0.21,<1
+pydantic[email]>=2.11,<3
+pydantic-settings>=2.10,<3
+python-dotenv>=1,<2
+PyJWT>=2.10,<3
+bcrypt>=4.2,<5
+alembic>=1.14,<2
