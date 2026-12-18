@@ -1,6 +1,4 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
 :root{--ink:#17211d;--muted:#68736d;--line:#dfe6e1;--paper:#f5f7f4;--panel:#fff;--green:#145c42;--lime:#d9f265;--soft:#e9f3ed;--danger:#b23b3b;--shadow:0 22px 60px rgba(19,45,34,.08)}
 *{box-sizing:border-box}
