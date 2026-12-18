@@ -1,8 +1,9 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { ArrowRight, Building2, LoaderCircle, Sparkles } from "lucide-react";
 import { proposalApi } from "@/lib/api";
+import { clearDraft, loadDraft, saveDraft } from "@/lib/draft";
 import { Proposal, ProposalInput } from "@/lib/types";
 
 const initial: ProposalInput = {
@@ -18,29 +19,39 @@ const initial: ProposalInput = {
   auto_run: true,
 };
 
-export function ProposalForm({ onCreated }: { onCreated: (proposal: Proposal) => void }) {
-  const [form, setForm] = useState(initial);
+const isEmpty = (form: ProposalInput) =>
+  (Object.keys(initial) as (keyof ProposalInput)[]).every(key => form[key] === initial[key]);
+
+export function ProposalForm({ userId, onCreated }: { userId: string; onCreated: (proposal: Proposal) => void }) {
+  const [form, setForm] = useState<ProposalInput>(() => ({ ...initial, ...loadDraft(userId) }));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const update = <Key extends keyof ProposalInput>(key: Key, value: ProposalInput[Key]) =>
     setForm(current => ({ ...current, [key]: value }));
+
+  // Keep what has been typed so an expired session does not throw it away.
+  useEffect(() => {
+    if (isEmpty(form)) clearDraft(userId);
+    else saveDraft(userId, form);
+  }, [form, userId]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setLoading(true); setError("");
     try {
       const proposal = await proposalApi.create(form);
-      onCreated(proposal);
+      clearDraft(userId);
       setForm(initial);
+      onCreated(proposal);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Không thể tạo proposal.");
     } finally { setLoading(false); }
   };
 
   return (
-    <form className="proposal-form" onSubmit={submit}>
+    <form className="proposal-form" onSubmit={submit} aria-busy={loading}>
       <div className="form-heading">
-        <div className="form-icon"><Building2 size={18}/></div>
+        <div className="form-icon"><Building2 size={18} aria-hidden/></div>
         <div><h2>Cơ hội mới</h2><p>Cung cấp context thật để Crew làm việc chính xác.</p></div>
       </div>
       <div className="field-grid">
@@ -55,7 +66,7 @@ export function ProposalForm({ onCreated }: { onCreated: (proposal: Proposal) =>
         <label className="full"><span>Ngôn ngữ</span><select value={form.language} onChange={e => update("language", e.target.value as ProposalInput["language"])}><option>Tiếng Việt</option><option>English</option></select></label>
       </div>
       {error && <p className="form-error" role="alert">{error}</p>}
-      <button type="submit" className="primary-action" disabled={loading}>{loading ? <LoaderCircle className="spin" size={17}/> : <Sparkles size={17}/>}Khởi chạy Proposal Crew<ArrowRight size={16}/></button>
+      <button type="submit" className="primary-action" disabled={loading}>{loading ? <LoaderCircle className="spin" size={17} aria-hidden/> : <Sparkles size={17} aria-hidden/>}{loading ? "Đang gửi…" : "Khởi chạy Proposal Crew"}<ArrowRight size={16} aria-hidden/></button>
     </form>
   );
 }

@@ -33,7 +33,7 @@ describe("request", () => {
     const fetchMock = mockFetch(jsonResponse([]));
     await expect(proposalApi.list()).resolves.toEqual([]);
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("/api/backend/v1/proposals");
+    expect(url).toBe("/api/backend/v1/proposals?limit=20&offset=0");
     expect(init.headers.Authorization).toBe("Bearer token-123");
     expect(init.cache).toBe("no-store");
   });

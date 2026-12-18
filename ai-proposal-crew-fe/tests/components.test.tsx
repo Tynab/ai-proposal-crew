@@ -59,7 +59,7 @@ describe("ProposalForm", () => {
     const created = proposal({ status: "queued" });
     const fetchMock = mockFetch(jsonResponse(created, 201));
     const onCreated = vi.fn();
-    render(<ProposalForm onCreated={onCreated}/>);
+    render(<ProposalForm userId="u1" onCreated={onCreated}/>);
     await userEvent.type(screen.getByLabelText("Tên proposal"), "Đề xuất CRM");
     await userEvent.type(screen.getByLabelText("Khách hàng"), "Acme Retail");
     await userEvent.type(screen.getByLabelText("Công ty của bạn"), "Nova Consulting");
@@ -75,7 +75,7 @@ describe("ProposalForm", () => {
 
   it("keeps the input and shows the error when creation fails", async () => {
     mockFetch(jsonResponse({ detail: "Máy chủ đang bận" }, 503));
-    render(<ProposalForm onCreated={vi.fn()}/>);
+    render(<ProposalForm userId="u1" onCreated={vi.fn()}/>);
     await userEvent.type(screen.getByLabelText("Tên proposal"), "Đề xuất CRM");
     await userEvent.type(screen.getByLabelText("Khách hàng"), "Acme Retail");
     await userEvent.type(screen.getByLabelText("Công ty của bạn"), "Nova Consulting");
