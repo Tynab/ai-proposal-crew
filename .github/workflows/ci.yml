@@ -24,8 +24,8 @@ jobs:
       run:
         working-directory: ai-proposal-crew-be
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
           cache: pip
@@ -59,8 +59,8 @@ jobs:
       DB_PASS: proposal
       DATABASE: proposalops_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -75,8 +75,8 @@ jobs:
       run:
         working-directory: ai-proposal-crew-fe
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -95,7 +95,7 @@ jobs:
       DB_PASS: ci-db-password
       JWT_SECRET: ci-jwt-secret-that-is-long-enough-for-hs256
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: docker compose build
       - run: docker compose up -d --wait --wait-timeout 180
       - name: Register and create a proposal through the frontend proxy
