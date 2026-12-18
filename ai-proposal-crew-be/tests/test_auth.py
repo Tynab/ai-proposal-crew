@@ -21,24 +21,31 @@ def test_verify_password_handles_corrupt_hash() -> None:
 
 def test_access_token_round_trip() -> None:
     user_id = uuid4()
-    assert decode_access_token(create_access_token(user_id)) == user_id
+    claims = decode_access_token(create_access_token(user_id, 3))
+    assert claims == (user_id, 3)
     assert decode_access_token("not-a-token") is None
 
 
 def test_token_without_expiry_is_rejected() -> None:
-    token = jwt.encode({"sub": str(uuid4())}, settings.jwt_secret, algorithm="HS256")
+    token = jwt.encode({"sub": str(uuid4()), "ver": 0}, settings.jwt_secret, algorithm="HS256")
+    assert decode_access_token(token) is None
+
+
+def test_token_without_version_is_rejected() -> None:
+    future = datetime.now(timezone.utc) + timedelta(minutes=5)
+    token = jwt.encode({"sub": str(uuid4()), "exp": future}, settings.jwt_secret, algorithm="HS256")
     assert decode_access_token(token) is None
 
 
 def test_expired_token_is_rejected() -> None:
     past = datetime.now(timezone.utc) - timedelta(minutes=5)
-    token = jwt.encode({"sub": str(uuid4()), "exp": past}, settings.jwt_secret, algorithm="HS256")
+    token = jwt.encode({"sub": str(uuid4()), "ver": 0, "exp": past}, settings.jwt_secret, algorithm="HS256")
     assert decode_access_token(token) is None
 
 
 def test_token_signed_with_other_secret_is_rejected() -> None:
     token = jwt.encode(
-        {"sub": str(uuid4()), "exp": datetime.now(timezone.utc) + timedelta(minutes=5)},
+        {"sub": str(uuid4()), "ver": 0, "exp": datetime.now(timezone.utc) + timedelta(minutes=5)},
         "another-secret-that-is-also-long-enough",
         algorithm="HS256",
     )
@@ -95,7 +102,7 @@ async def test_login_wrong_password_and_unknown_user_look_the_same(client) -> No
 async def test_login_is_rate_limited(client, monkeypatch) -> None:
     from app.api.routes.auth import login_limiter
 
-    monkeypatch.setattr(login_limiter, "max_attempts", 3)
+    monkeypatch.setattr(login_limiter, "max_attempts", 3)  # per (email, address) and per address
     await register(client)
     for _ in range(3):
         response = await client.post("/api/v1/auth/login", json={"email": "an@example.com", "password": "bad-pass"})

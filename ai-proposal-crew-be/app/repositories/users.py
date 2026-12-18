@@ -1,4 +1,6 @@
-from sqlalchemy import select
+from uuid import UUID
+
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..models import User
@@ -17,3 +19,7 @@ class UserRepository:
         await self.session.commit()
         await self.session.refresh(user)
         return user
+
+    async def revoke_tokens(self, user_id: UUID) -> None:
+        await self.session.execute(update(User).where(User.id == user_id).values(token_version=User.token_version + 1))
+        await self.session.commit()

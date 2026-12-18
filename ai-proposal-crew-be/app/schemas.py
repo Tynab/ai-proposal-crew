@@ -1,7 +1,9 @@
+import unicodedata
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
+from email_validator import EmailNotValidError, validate_email
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator
 
 ProposalStatus = Literal["draft", "queued", "running", "completed", "failed"]
@@ -33,7 +35,14 @@ class UserLogin(BaseModel):
     @field_validator("email")
     @classmethod
     def normalize_email(cls, value: str) -> str:
-        return value.strip().lower()
+        # Same normalisation as registration (EmailStr), so an address typed in another Unicode
+        # form still matches. Invalid input stays as typed and simply finds no account.
+        value = unicodedata.normalize("NFC", value.strip())
+        try:
+            value = validate_email(value, check_deliverability=False).normalized
+        except EmailNotValidError:
+            pass
+        return value.lower()
 
 
 class UserRead(BaseModel):
@@ -79,6 +88,7 @@ class ProposalRead(BaseModel):
     constraints: str
     status: ProposalStatus
     current_stage: str
+    current_step: int = 0
     requirements_analysis: dict | None
     solution_plan: dict | None
     risk_review: dict | None
@@ -97,10 +107,42 @@ class ProposalSummary(BaseModel):
     company_name: str
     status: ProposalStatus
     current_stage: str
+    current_step: int = 0
     created_at: datetime
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ProposalStats(BaseModel):
+    total: int
+    draft: int = 0
+    queued: int = 0
+    running: int = 0
+    completed: int = 0
+    failed: int = 0
+
+
+class CrewInput(BaseModel):
+    """What the Crew needs from a stored proposal. Deliberately lenient: rows saved under older
+    validation rules must still run."""
+
+    title: str = ""
+    client_name: str = ""
+    company_name: str = ""
+    client_brief: str = ""
+    service_description: str = ""
+    budget: str = ""
+    timeline: str = ""
+    constraints: str = ""
+    language: str = "Tiếng Việt"
+
+    @classmethod
+    def from_row(cls, row) -> "CrewInput":
+        return cls(
+            **{name: getattr(row, name, None) or "" for name in cls.model_fields}
+            | {"language": getattr(row, "language", None) or "Tiếng Việt"}
+        )
 
 
 class RequirementAnalysis(BaseModel):

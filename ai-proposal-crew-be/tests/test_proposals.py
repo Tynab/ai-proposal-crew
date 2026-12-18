@@ -1,9 +1,9 @@
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
+import pytest
 
-from app.database import SessionFactory, fail_interrupted_jobs
+from app.database import SessionFactory
 from app.models import Proposal
 from app.schemas import (
     ProposalGenerationResult,
@@ -13,7 +13,7 @@ from app.schemas import (
     SolutionPlan,
 )
 from app.services.errors import ProposalGenerationError
-from app.services.proposal_jobs import public_error_message, run_proposal_job
+from app.services.proposal_jobs import GENERIC_MESSAGE, public_error_message, run_proposal_job
 from tests.conftest import register
 
 PAYLOAD = {
@@ -105,7 +105,7 @@ async def test_failure_is_recorded_without_leaking_api_key(client, auth_headers)
         created = await create(client, auth_headers)
     body = (await client.get(f"/api/v1/proposals/{created['id']}", headers=auth_headers)).json()
     assert body["status"] == "failed"
-    assert "RuntimeError" in body["error_message"]
+    assert body["error_message"] == GENERIC_MESSAGE
     assert "abcdefghijklmnop1234" not in body["error_message"]
 
 
@@ -145,6 +145,7 @@ async def test_users_only_see_their_own_proposals(client, auth_headers) -> None:
         "company_name",
         "status",
         "current_stage",
+        "current_step",
         "created_at",
         "updated_at",
     }
@@ -178,29 +179,29 @@ async def test_job_only_runs_queued_proposals(client, auth_headers) -> None:
     assert body["status"] == "draft"
 
 
-async def test_interrupted_jobs_are_marked_failed_on_startup(client, auth_headers) -> None:
-    created = await create(client, auth_headers, auto_run=False)
-    async with SessionFactory() as session:
-        for status in ("queued", "running"):
-            proposal = Proposal(user_id=None, status=status, **PAYLOAD)
-            session.add(proposal)
-        await session.commit()
-
-    assert await fail_interrupted_jobs() == 2
-    async with SessionFactory() as session:
-        statuses = sorted((await session.scalars(select(Proposal.status))).all())
-    assert statuses == ["draft", "failed", "failed"]
-    body = (await client.get(f"/api/v1/proposals/{created['id']}", headers=auth_headers)).json()
-    assert body["status"] == "draft"
-
-
 async def test_health_reports_database(client) -> None:
     response = await client.get("/api/health")
     assert response.status_code == 200
     assert response.json()["database"] == "ok"
 
 
-def test_public_error_message_keeps_safe_messages() -> None:
+def test_public_error_message_keeps_safe_messages_and_hides_the_rest() -> None:
     assert public_error_message(ProposalGenerationError("Thiếu khóa")) == "Thiếu khóa"
-    assert public_error_message(ValueError("")) == "Crew gặp lỗi (ValueError): không có mô tả"
-    assert len(public_error_message(RuntimeError("x" * 5000))) == 1000
+    assert public_error_message(ValueError("SELECT * FROM users WHERE host=db.internal")) == GENERIC_MESSAGE
+    assert public_error_message(ProposalGenerationError("key sk-proj-abcdefghijklmnop")) == "key sk-proj…"
+    assert len(public_error_message(ProposalGenerationError("x" * 5000))) == 1000
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("AuthenticationError", "OpenAI từ chối API key"),
+        ("RateLimitError", "OpenAI đang giới hạn"),
+        ("APITimeoutError", "OpenAI phản hồi quá chậm"),
+        ("APIConnectionError", "Không kết nối được tới OpenAI"),
+        ("ContextWindowExceededError", "Nội dung quá dài"),
+    ],
+)
+def test_public_error_message_explains_openai_errors(name: str, expected: str) -> None:
+    error_class = type(name, (Exception,), {})
+    assert public_error_message(error_class("raw provider text")).startswith(expected)

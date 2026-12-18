@@ -13,9 +13,10 @@ async def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     session: AsyncSession = Depends(get_session),
 ) -> User:
-    user_id = decode_access_token(credentials.credentials) if credentials else None
-    user = await session.get(User, user_id) if user_id else None
-    if user is None:
+    claims = decode_access_token(credentials.credentials) if credentials else None
+    user = await session.get(User, claims.user_id) if claims else None
+    # A logout bumps token_version, which revokes every token issued before it.
+    if user is None or claims is None or user.token_version != claims.version:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Phiên đăng nhập không hợp lệ hoặc đã hết hạn.",
