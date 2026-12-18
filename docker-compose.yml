@@ -1,8 +1,10 @@
 name: ai-proposal-crew
 
+# Only the proxy is published (port FRONTEND_PORT, default 3000). The backend and the database
+# are reachable from inside this network only. See README for reaching the API while debugging.
 services:
   db:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${DB_USER:-proposal}
@@ -15,6 +17,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    mem_limit: 512m
 
   backend:
     build: ./ai-proposal-crew-be
@@ -23,7 +26,7 @@ services:
       db:
         condition: service_healthy
     environment:
-      ENVIRONMENT: ${ENVIRONMENT:-development}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
       DATABASE_DRIVER: postgresql+asyncpg
       DB_HOST: db
       DB_PORT: 5432
@@ -35,9 +38,18 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Đặt JWT_SECRET trong file .env}
       REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-true}
       MAX_CONCURRENT_JOBS: ${MAX_CONCURRENT_JOBS:-2}
+      MAX_ACTIVE_JOBS_PER_USER: ${MAX_ACTIVE_JOBS_PER_USER:-2}
+      MAX_RUNS_PER_USER_PER_DAY: ${MAX_RUNS_PER_USER_PER_DAY:-30}
+      MAX_QUEUED_JOBS: ${MAX_QUEUED_JOBS:-50}
+      JOB_TIMEOUT_SECONDS: ${JOB_TIMEOUT_SECONDS:-1800}
+      LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:-10}
+      REGISTER_MAX_ATTEMPTS: ${REGISTER_MAX_ATTEMPTS:-10}
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:3000}
-    ports:
-      - "${BACKEND_PORT:-8000}:8000"
+      # The backend is reachable only from this network, and the proxy rewrites
+      # X-Forwarded-For with the real client address, so the header can be trusted here.
+      FORWARDED_ALLOW_IPS: "*"
+    expose: ["8000"]
+    mem_limit: 1g
 
   frontend:
     build:
@@ -48,8 +60,26 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    expose: ["3000"]
+    mem_limit: 512m
+
+  proxy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    depends_on:
+      frontend:
+        condition: service_healthy
+    volumes:
+      - ./proxy/Caddyfile:/etc/caddy/Caddyfile:ro
     ports:
       - "${FRONTEND_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/backend/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    mem_limit: 128m
 
 volumes:
   db-data:
