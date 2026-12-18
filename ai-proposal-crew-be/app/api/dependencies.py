@@ -1,20 +1,19 @@
 from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import get_session
 from ..models import User
 from ..security import decode_access_token
 
-
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
+bearer_scheme = HTTPBearer(auto_error=False, description="Access token từ /auth/login")
 
 
 async def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     session: AsyncSession = Depends(get_session),
 ) -> User:
-    user_id = decode_access_token(token)
+    user_id = decode_access_token(credentials.credentials) if credentials else None
     user = await session.get(User, user_id) if user_id else None
     if user is None:
         raise HTTPException(

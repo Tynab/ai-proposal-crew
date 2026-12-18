@@ -1,30 +1,22 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator
 
-
-ProposalStatus = Literal["queued", "running", "completed", "failed"]
+ProposalStatus = Literal["draft", "queued", "running", "completed", "failed"]
 
 
 class UserRegister(BaseModel):
-    full_name: str = Field(min_length=2, max_length=160)
-    email: str = Field(min_length=5, max_length=320)
+    full_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=160)]
+    email: EmailStr = Field(max_length=320)
+    # Passwords are kept exactly as typed (no stripping).
     password: str = Field(min_length=8, max_length=72)
-
-    @field_validator("full_name", "email")
-    @classmethod
-    def normalize_user_text(cls, value: str) -> str:
-        return value.strip()
 
     @field_validator("email")
     @classmethod
-    def validate_email(cls, value: str) -> str:
-        normalized = value.lower()
-        if "@" not in normalized or normalized.startswith("@") or normalized.endswith("@"):
-            raise ValueError("Email không hợp lệ.")
-        return normalized
+    def lowercase_email(cls, value: str) -> str:
+        return value.lower()
 
     @field_validator("password")
     @classmethod
@@ -35,8 +27,13 @@ class UserRegister(BaseModel):
 
 
 class UserLogin(BaseModel):
-    email: str = Field(min_length=5, max_length=320)
+    email: str = Field(min_length=3, max_length=320)
     password: str = Field(min_length=1, max_length=72)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        return value.strip().lower()
 
 
 class UserRead(BaseModel):
@@ -55,6 +52,8 @@ class TokenResponse(BaseModel):
 
 
 class ProposalCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
     title: str = Field(min_length=3, max_length=180)
     client_name: str = Field(min_length=2, max_length=160)
     company_name: str = Field(min_length=2, max_length=160)
@@ -65,11 +64,6 @@ class ProposalCreate(BaseModel):
     constraints: str = Field(default="", max_length=8_000)
     language: Literal["Tiếng Việt", "English"] = "Tiếng Việt"
     auto_run: bool = True
-
-    @field_validator("title", "client_name", "company_name", "client_brief", "service_description")
-    @classmethod
-    def strip_required_text(cls, value: str) -> str:
-        return value.strip()
 
 
 class ProposalRead(BaseModel):

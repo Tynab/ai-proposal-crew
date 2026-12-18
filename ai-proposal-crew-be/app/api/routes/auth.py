@@ -1,16 +1,18 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ...config import settings
 from ...database import get_session
 from ...models import User
+from ...rate_limit import SlidingWindowLimiter
 from ...repositories.users import UserRepository
 from ...schemas import TokenResponse, UserLogin, UserRead, UserRegister
-from ...security import create_access_token, hash_password, verify_password
+from ...security import create_access_token, hash_password, verify_password, verify_password_dummy
 from ..dependencies import get_current_user
 
-
 router = APIRouter(prefix="/auth", tags=["authentication"])
+login_limiter = SlidingWindowLimiter(settings.login_max_attempts, settings.login_window_seconds)
 
 
 def token_response(user: User) -> TokenResponse:
@@ -21,9 +23,9 @@ def token_response(user: User) -> TokenResponse:
 
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
-async def register(
-    payload: UserRegister, session: AsyncSession = Depends(get_session)
-) -> TokenResponse:
+async def register(payload: UserRegister, session: AsyncSession = Depends(get_session)) -> TokenResponse:
+    if not settings.registration_enabled:
+        raise HTTPException(status_code=403, detail="Đăng ký tài khoản mới đang tắt.")
     repository = UserRepository(session)
     if await repository.get_by_email(payload.email):
         raise HTTPException(status_code=409, detail="Email này đã được đăng ký.")
@@ -40,12 +42,25 @@ async def register(
 
 
 @router.post("/login", response_model=TokenResponse)
-async def login(
-    payload: UserLogin, session: AsyncSession = Depends(get_session)
-) -> TokenResponse:
-    user = await UserRepository(session).get_by_email(payload.email.strip().lower())
+async def login(payload: UserLogin, request: Request, session: AsyncSession = Depends(get_session)) -> TokenResponse:
+    client = request.client.host if request.client else "unknown"
+    keys = (f"ip:{client}", f"email:{payload.email}")
+    wait = max(login_limiter.retry_after(key) for key in keys)
+    if wait:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau ít phút.",
+            headers={"Retry-After": str(wait)},
+        )
+
+    user = await UserRepository(session).get_by_email(payload.email)
+    if user is None:
+        verify_password_dummy(payload.password)  # same cost as a real check
     if user is None or not verify_password(payload.password, user.password_hash):
+        for key in keys:
+            login_limiter.record_failure(key)
         raise HTTPException(status_code=401, detail="Email hoặc mật khẩu không chính xác.")
+    login_limiter.reset(f"email:{payload.email}")
     return token_response(user)
 
 

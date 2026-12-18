@@ -18,6 +18,14 @@ def verify_password(password: str, password_hash: str) -> bool:
         return False
 
 
+_DUMMY_HASH = bcrypt.hashpw(b"timing-equalizer", bcrypt.gensalt()).decode("utf-8")
+
+
+def verify_password_dummy(password: str) -> None:
+    """Spend the same time as a real check when the account does not exist."""
+    verify_password(password, _DUMMY_HASH)
+
+
 def create_access_token(user_id: UUID) -> str:
     now = datetime.now(timezone.utc)
     payload = {
@@ -30,7 +38,7 @@ def create_access_token(user_id: UUID) -> str:
 
 def decode_access_token(token: str) -> UUID | None:
     try:
-        payload = jwt.decode(token, settings.jwt_secret, algorithms=["HS256"])
+        payload = jwt.decode(token, settings.jwt_secret, algorithms=["HS256"], options={"require": ["exp", "sub"]})
         return UUID(payload["sub"])
     except (jwt.PyJWTError, KeyError, TypeError, ValueError):
         return None

@@ -1,9 +1,12 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
+
+DEFAULT_JWT_SECRET = "change-this-secret-in-production"
+MIN_JWT_SECRET_LENGTH = 32
 
 
 class Settings(BaseSettings):
@@ -19,10 +22,15 @@ class Settings(BaseSettings):
     database_path: str = "proposalops.db"
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
-    jwt_secret: str = "change-this-secret-in-production"
+    openai_timeout_seconds: int = Field(default=120, ge=10, le=900)
+    jwt_secret: str = DEFAULT_JWT_SECRET
     access_token_expire_minutes: int = Field(default=1440, ge=5, le=43_200)
     frontend_origin: str = "http://localhost:3000"
     max_recent_proposals: int = Field(default=50, ge=1, le=200)
+    max_concurrent_jobs: int = Field(default=2, ge=1, le=16)
+    login_max_attempts: int = Field(default=10, ge=1, le=1000)
+    login_window_seconds: int = Field(default=300, ge=10, le=86_400)
+    registration_enabled: bool = True
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -30,6 +38,20 @@ class Settings(BaseSettings):
         case_sensitive=False,
         extra="ignore",
     )
+
+    @property
+    def is_production(self) -> bool:
+        return self.environment.strip().lower() in {"production", "prod"}
+
+    @model_validator(mode="after")
+    def reject_weak_secret_in_production(self) -> "Settings":
+        if self.is_production and (
+            self.jwt_secret == DEFAULT_JWT_SECRET or len(self.jwt_secret) < MIN_JWT_SECRET_LENGTH
+        ):
+            raise ValueError(
+                f"JWT_SECRET phải được đặt và dài ít nhất {MIN_JWT_SECRET_LENGTH} ký tự khi ENVIRONMENT=production."
+            )
+        return self
 
     @property
     def cors_origins(self) -> list[str]:

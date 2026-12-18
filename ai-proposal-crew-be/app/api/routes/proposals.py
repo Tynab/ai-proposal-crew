@@ -52,21 +52,19 @@ async def get_proposal(
 
 
 @router.post("/{proposal_id}/run", response_model=ProposalRead, status_code=status.HTTP_202_ACCEPTED)
-async def retry_proposal(
+async def run_proposal(
     proposal_id: UUID,
     background_tasks: BackgroundTasks,
     session: AsyncSession = Depends(get_session),
     current_user: User = Depends(get_current_user),
 ) -> ProposalRead:
-    proposal = await ProposalRepository(session).get_for_user(proposal_id, current_user.id)
+    """Run a draft proposal, or run a completed/failed one again."""
+    repository = ProposalRepository(session)
+    proposal = await repository.get_for_user(proposal_id, current_user.id)
     if proposal is None:
         raise HTTPException(status_code=404, detail="Proposal không tồn tại.")
-    if proposal.status in {"queued", "running"}:
+    if not await repository.queue_for_run(proposal_id, current_user.id):
         raise HTTPException(status_code=409, detail="Proposal đang được xử lý.")
-    proposal.status = "queued"
-    proposal.current_stage = "Đang chờ chạy lại"
-    proposal.error_message = None
-    await session.commit()
     await session.refresh(proposal)
     background_tasks.add_task(run_proposal_job, proposal.id)
     return ProposalRead.model_validate(proposal)
