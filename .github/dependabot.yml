@@ -1,0 +1,47 @@
+# Minor and patch updates arrive as one grouped PR per ecosystem each week.
+# Major updates are NOT grouped: each one gets its own PR, so one breaking
+# upgrade cannot turn the whole batch (and main) red.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /ai-proposal-crew-be
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      backend-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /ai-proposal-crew-fe
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      frontend-minor-patch:
+        update-types: [minor, patch]
+    ignore:
+      # eslint-config-next 16 supports TypeScript < 6.1 and its React plugin is not ready for ESLint 10.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      - dependency-name: eslint
+        update-types: [version-update:semver-major]
+      # Keep @types/node on the Node major used in Docker and CI (22).
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: docker
+    directories: [/ai-proposal-crew-be, /ai-proposal-crew-fe]
+    schedule:
+      interval: weekly
+    groups:
+      docker-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
